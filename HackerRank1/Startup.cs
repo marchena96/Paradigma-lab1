@@ -1,12 +1,12 @@
-using HackerRank1.Entities;
-using HackerRank1.Services;
-using LibraryService.WebAPI.Data;
-using LibraryService.WebAPI.Services;
+using HackerRank1.Application.Configuration;
+using HackerRank1.Application.Interfaces;
+using HackerRank1.Application.Services;
+using HackerRank1.Domain.Interfaces;
+using HackerRank1.Infrastructure.Data;
+using HackerRank1.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +16,7 @@ using Microsoft.OpenApi.Models;
 using System.Linq;
 using System.Text;
 
-namespace LibraryService.WebAPI
+namespace HackerRank1
 {
     public class Startup
     {
@@ -79,10 +79,13 @@ namespace LibraryService.WebAPI
                 .AllowAnyHeader()
                 .AllowAnyMethod()));
 
+            // Repositories
+            services.AddScoped<ILibraryRepository, LibraryRepository>();
+            services.AddScoped<IBookRepository, BookRepository>();
 
-            // Add support for Dependency Injection for internal services (BooksService and LibrariesService)
-            services.AddTransient<ILibrariesService,  LibrariesService>();
-            services.AddTransient<IBooksService,  BooksService>();
+            // Application services
+            services.AddTransient<ILibrariesService, LibrariesService>();
+            services.AddTransient<IBooksService, BooksService>();
 
             services.AddDbContextPool<LibraryContext>(options =>
                 options.UseNpgsql(Configuration.GetConnectionString("DefaultConnection"), npgsqlOptions =>
@@ -115,7 +118,6 @@ namespace LibraryService.WebAPI
             {
                 app.UseDeveloperExceptionPage();
 
-
                 // Enable middleware to serve generated Swagger as a JSON endpoint.
                 app.UseSwagger();
 
@@ -125,8 +127,6 @@ namespace LibraryService.WebAPI
                     c.SwaggerEndpoint("/swagger/v1/swagger.json", "LibraryService API v1");
                 });
             }
-
-
 
             using (var scope = app.ApplicationServices.CreateScope())
             {
