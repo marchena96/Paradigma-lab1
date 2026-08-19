@@ -17,6 +17,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace LibraryService.Tests
@@ -159,6 +160,96 @@ namespace LibraryService.Tests
 
             var response3 = await Client.DeleteAsync("/api/libraries/1");
             response3.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
+        }
+
+        // TEST NAME - loginValidCredentials
+        // TEST DESCRIPTION - Valid admin credentials return a JWT token
+        [Fact]
+        public async Task TestLogin_ValidCredentials_ReturnsToken()
+        {
+            var login = new { email = "admin", password = "1234" };
+            var response = await Client.PostAsync("/login",
+                new StringContent(JsonConvert.SerializeObject(login), Encoding.UTF8, "application/json"));
+
+            response.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+            var body = JObject.Parse(await response.Content.ReadAsStringAsync());
+            body["token"]?.Value<string>().Should().NotBeNullOrEmpty();
+        }
+
+        // TEST NAME - loginInvalidCredentials
+        // TEST DESCRIPTION - Invalid credentials are rejected
+        [Fact]
+        public async Task TestLogin_InvalidCredentials_ReturnsUnauthorized()
+        {
+            var login = new { email = "nope", password = "wrong" };
+            var response = await Client.PostAsync("/login",
+                new StringContent(JsonConvert.SerializeObject(login), Encoding.UTF8, "application/json"));
+
+            response.StatusCode.Should().BeEquivalentTo(StatusCodes.Status401Unauthorized);
+        }
+
+        // TEST NAME - librariesList
+        // TEST DESCRIPTION - GET /api/libraries returns the seeded libraries
+        [Fact]
+        public async Task TestGetLibraries_ReturnsList()
+        {
+            await SeedLibrary();
+
+            var response = await Client.GetAsync("/api/libraries");
+            response.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+            var libraries = JsonConvert.DeserializeObject<IEnumerable<Library>>(await response.Content.ReadAsStringAsync()).ToList();
+            libraries.Count.Should().Be(4);
+        }
+
+        // TEST NAME - librariesCrud
+        // TEST DESCRIPTION - Full library CRUD cycle over the wire
+        [Fact]
+        public async Task TestLibraries_Crud()
+        {
+            var create = new { name = "Test Library", location = "Test Location" };
+            var createResponse = await Client.PostAsync("/api/libraries",
+                new StringContent(JsonConvert.SerializeObject(create), Encoding.UTF8, "application/json"));
+
+            createResponse.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+            var created = JObject.Parse(await createResponse.Content.ReadAsStringAsync());
+            created["name"].Value<string>().Should().Be("Test Library");
+            created["location"].Value<string>().Should().Be("Test Location");
+            int libraryId = created["id"].Value<int>();
+
+            var getResponse = await Client.GetAsync($"/api/libraries/{libraryId}");
+            getResponse.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
+
+            var update = new { name = "Test Library Updated", location = "Test Location Updated" };
+            var putResponse = await Client.PutAsync($"/api/libraries/{libraryId}",
+                new StringContent(JsonConvert.SerializeObject(update), Encoding.UTF8, "application/json"));
+            putResponse.StatusCode.Should().BeEquivalentTo(StatusCodes.Status204NoContent);
+
+            var deleteResponse = await Client.DeleteAsync($"/api/libraries/{libraryId}");
+            deleteResponse.StatusCode.Should().BeEquivalentTo(StatusCodes.Status204NoContent);
+
+            var getAfterDelete = await Client.GetAsync($"/api/libraries/{libraryId}");
+            getAfterDelete.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
+        }
+
+        // TEST NAME - updateMissingLibrary
+        // TEST DESCRIPTION - PUT on a missing library returns 404, not 500
+        [Fact]
+        public async Task TestUpdateLibrary_Missing_ReturnsNotFound()
+        {
+            var update = new { name = "Nope", location = "Nowhere" };
+            var response = await Client.PutAsync("/api/libraries/999999",
+                new StringContent(JsonConvert.SerializeObject(update), Encoding.UTF8, "application/json"));
+
+            response.StatusCode.Should().BeEquivalentTo(StatusCodes.Status404NotFound);
+        }
+
+        // TEST NAME - swaggerAvailable
+        // TEST DESCRIPTION - Swagger JSON is served in the Development environment
+        [Fact]
+        public async Task TestSwagger_IsAvailable()
+        {
+            var response = await Client.GetAsync("/swagger/v1/swagger.json");
+            response.StatusCode.Should().BeEquivalentTo(StatusCodes.Status200OK);
         }
     }
 }
